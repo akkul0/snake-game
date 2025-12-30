@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Я съем твою жопу 🐍🍑</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #1e3c72, #2a5298);
+            font-family: 'Arial', sans-serif;
+            color: white;
+            touch-action: none;
+        }
+        canvas {
+            border: 3px solid #fff;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            background: #000;
+            image-rendering: pixelated;
+            image-rendering: -moz-crisp-edges;
+            image-rendering: crisp-edges;
+            touch-action: none;
+            max-width: 100%;
+            height: auto;
+        }
+        #ui {
+            margin-top: 20px;
+            text-align: center;
+        }
+        #score {
+            font-size: 24px;
+            font-weight: bold;
+            color: #ffd700;
+            margin-bottom: 10px;
+        }
+        #gameOver {
+            font-size: 28px;
+            color: #ff4444;
+            margin-top: 10px;
+        }
+        button {
+            background: #ff69b4;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 20px;
+            border-radius: 50px;
+            cursor: pointer;
+            margin-top: 10px;
+            box-shadow: 0 5px 15px rgba(255,105,180,0.4);
+            touch-action: manipulation;
+        }
+        button:hover, button:active {
+            background: #ff1493;
+            transform: scale(1.05);
+        }
+        #instructions {
+            margin-top: 20px;
+            font-size: 18px;
+            text-align: center;
+            opacity: 0.9;
+            max-width: 400px;
+        }
+        #controls {
+            display: none;
+            grid-template-areas: 
+                ". up ."
+                "left . right"
+                ". down .";
+            grid-gap: 15px;
+            margin-top: 20px;
+            justify-content: center;
+            touch-action: manipulation;
+        }
+        @media (pointer: coarse) {
+            #controls {
+                display: grid;
+            }
+            canvas {
+                width: 90vw;
+                height: 90vw;
+                max-width: 400px;
+                max-height: 400px;
+            }
+        }
+        .control-btn {
+            width: 70px;
+            height: 70px;
+            font-size: 30px;
+            border-radius: 50%;
+            box-shadow: 0 8px 20px rgba(255,105,180,0.4);
+        }
+        .control-btn:active {
+            transform: scale(0.95);
+        }
+        #up { grid-area: up; }
+        #left { grid-area: left; }
+        #right { grid-area: right; }
+        #down { grid-area: down; }
+    </style>
+
+    <!-- PWA & iOS -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Я съем твою жопу">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    <meta name="theme-color" content="#2a5298">
+</head>
+<body>
+    <canvas id="gameCanvas" width="400" height="400"></canvas>
+    
+    <div id="controls">
+        <button id="up" class="control-btn">↑</button>
+        <button id="left" class="control-btn">←</button>
+        <button id="right" class="control-btn">→</button>
+        <button id="down" class="control-btn">↓</button>
+    </div>
+    
+    <div id="ui">
+        <div id="score">Счёт: 0</div>
+        <div id="gameOver"></div>
+    </div>
+    <div id="instructions">
+        WASD на ПК | <strong>Кнопки на телефоне!</strong> 👆<br>
+        Счёт 30 - победа! 🍑🔥<br>
+        <strong>Персонализация:</strong> Измените src в JS (40x40 фото)
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const gridSize = 20;
+        const cellSize = canvas.width / gridSize;
+        const imgSize = 40;
+
+        const headImg = new Image();
+        headImg.src = 'https://i.imgur.com/IPByPE6.jpeg/40/40';
+        const openMouthImg = new Image();
+        openMouthImg.src = 'https://i.imgur.com/cDsbEMV.jpeg/40/40';
+        const gfImg = new Image();
+        gfImg.src = 'https://i.imgur.com/IAI6oAT.png/40/40';
+
+        let snake = [{x: 10, y: 10}];
+        let dx = 1;
+        let dy = 0;
+        let food = {};
+        let score = 0;
+        let gameLoop;
+        let gameRunning = true;
+        let initialized = false;
+
+        function moveLeft() { if (dx !== 1) { dx = -1; dy = 0; } }
+        function moveRight() { if (dx !== -1) { dx = 1; dy = 0; } }
+        function moveUp() { if (dy !== 1) { dx = 0; dy = -1; } }
+        function moveDown() { if (dy !== -1) { dx = 0; dy = 1; } }
+
+        function newFood() {
+            do {
+                food.x = Math.floor(Math.random() * gridSize);
+                food.y = Math.floor(Math.random() * gridSize);
+            } while (snake.some(segment => segment.x === food.x && segment.y === food.y));
+            food.img = gfImg;
+        }
+
+        function playChomp() {
+            try {
+                const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(200, audioCtx.currentTime + 0.08);
+                gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.08);
+                osc.start(audioCtx.currentTime);
+                osc.stop(audioCtx.currentTime + 0.08);
+            } catch (e) {}
+        }
+
+        function gameOver(msg, isWin = false) {
+            clearInterval(gameLoop);
+            gameRunning = false;
+            ctx.fillStyle = isWin ? '#00ff00' : '#ff4444';
+            ctx.font = 'bold 32px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText(msg, canvas.width / 2, canvas.height / 2);
+            ctx.font = '24px Arial';
+            ctx.fillText(`Счёт: ${score}`, canvas.width / 2, canvas.height / 2 + 50);
+            document.getElementById('gameOver').innerHTML = `
+                <button onclick="location.reload()">Играть снова! 🎮</button>
+            `;
+        }
+
+        function checkWin() {
+            if (score >= 30) {
+                gameOver('ПОБЕДА! 30 жоп съедено! 🍑😈', true);
+            }
+        }
+
+        function draw() {
+            ctx.fillStyle = '#111';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.fillStyle = '#228B22';
+            for (let i = 1; i < snake.length; i++) {
+                ctx.fillRect(snake[i].x * cellSize + 2, snake[i].y * cellSize + 2, cellSize - 4, cellSize - 4);
+            }
+
+            if (food.img && food.img.complete) {
+                const offset = (cellSize - imgSize) / 2;
+                ctx.drawImage(food.img, food.x * cellSize + offset, food.y * cellSize + offset, imgSize, imgSize);
+            } else {
+                ctx.fillStyle = '#ff69b4';
+                ctx.beginPath();
+                ctx.arc(food.x * cellSize + cellSize/2, food.y * cellSize + cellSize/2, cellSize/2 - 2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            const head = snake[0];
+            const dist = Math.abs(head.x - food.x) + Math.abs(head.y - food.y);
+            const useOpenMouth = dist <= 1;
+            const headImage = useOpenMouth && openMouthImg.complete ? openMouthImg : headImg;
+            
+            if (headImage.complete) {
+                const offset = (cellSize - imgSize) / 2;
+                ctx.drawImage(headImage, head.x * cellSize + offset, head.y * cellSize + offset, imgSize, imgSize);
+            } else {
+                ctx.fillStyle = '#00bfff';
+                ctx.fillRect(head.x * cellSize + 2, head.y * cellSize + 2, cellSize - 4, cellSize - 4);
+            }
+        }
+
+        function update() {
+            if (!gameRunning) return;
+            const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+
+            if (head.x < 0 || head.x >= gridSize || head.y < 0 || head.y >= gridSize ||
+                snake.some(segment => segment.x === head.x && segment.y === head.y)) {
+                gameOver('ИГРА ОКОНЧЕНА! 🤕');
+                return;
+            }
+
+            snake.unshift(head);
+
+            if (head.x === food.x && head.y === food.y) {
+                score++;
+                playChomp();
+                document.getElementById('score').textContent = `Счёт: ${score}`;
+                newFood();
+                checkWin();
+            } else {
+                snake.pop();
+            }
+            draw();
+        }
+
+        function changeDirection(event) {
+            const key = event.key.toLowerCase();
+            if (key === 'a') moveLeft();
+            else if (key === 'd') moveRight();
+            else if (key === 'w') moveUp();
+            else if (key === 's') moveDown();
+        }
+
+        function init() {
+            if (initialized) return;
+            initialized = true;
+
+            document.addEventListener('keydown', changeDirection);
+            
+            document.getElementById('left').addEventListener('click', moveLeft);
+            document.getElementById('right').addEventListener('click', moveRight);
+            document.getElementById('up').addEventListener('click', moveUp);
+            document.getElementById('down').addEventListener('click', moveDown);
+
+            const buttons = ['left', 'right', 'up', 'down'];
+            buttons.forEach(id => {
+                const btn = document.getElementById(id);
+                btn.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    if (id === 'left') moveLeft();
+                    else if (id === 'right') moveRight();
+                    else if (id === 'up') moveUp();
+                    else if (id === 'down') moveDown();
+                });
+            });
+
+            snake = [{x: 10, y: 10}];
+            dx = 1; dy = 0;
+            score = 0;
+            gameRunning = true;
+            document.getElementById('score').textContent = `Счёт: 0`;
+            document.getElementById('gameOver').innerHTML = '';
+            if (gameLoop) clearInterval(gameLoop);
+
+            newFood();
+            gameLoop = setInterval(update, 200);
+            draw();
+        }
+
+        let imagesLoaded = 0;
+        const totalImages = 3;
+        function imageLoaded() {
+            imagesLoaded++;
+            if (imagesLoaded === totalImages && !initialized) init();
+        }
+        headImg.onload = imageLoaded;
+        openMouthImg.onload = imageLoaded;
+        gfImg.onload = imageLoaded;
+
+        setTimeout(() => { if (!initialized) init(); }, 3000);
+
+        canvas.addEventListener('click', () => { playChomp(); }, { once: true });
+    </script>
+
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js').catch(err => console.log('SW error:', err));
+            });
+        }
+    </script>
+</body>
+</html>
